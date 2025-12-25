@@ -1,0 +1,16 @@
+NOTIFICATIONS FOR USER:
+
+[SYSTEM] Combat Upgrade - Techniques & Status Effects.
+1. **New Mechanics:**
+   * **Status Effects:** Combat now supports Burn (Damage over Time), Regeneration (Heal over Time), Weakness (Reduced Damage), Fortify (Increased Defense), and Stun (Skip Turn).
+   * **Technique Scaling:** Techniques now scale dynamically with your Realm and Stats.
+2. **How to Test:**
+   * Create a new Technique Data Asset (e.g., "Fireball") in editor.
+   * Set `CombatType` to Attack.
+   * Set `StatusEffect` to Burn, `EffectPower` to 5.0, `EffectDuration` to 3.
+   * Add the technique to your character (currently manual or via debug logic if needed, or by learning Manual items).
+   * Engage in combat and observe the logs for "Burn damaged Enemy..." messages.
+3. **Tactical Depth:**
+   * Use Stuns to prevent enemy attacks.
+   * Use Buffs/Fortify before big fights.
+   * Watch your own status bar (logs) for enemy debuffs!

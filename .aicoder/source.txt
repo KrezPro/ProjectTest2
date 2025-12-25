@@ -1,0 +1,793 @@
+# ИНСТРУКЦИЯ ПО РАБОТЕ (СИСТЕМНЫЙ ПРОТОКОЛ)
+
+Данный текст является не просто описанием, а строгим алгоритмом действий. Ты (ИИ) должен автоматически определять текущий этап работы, анализируя файлы проекта. Выполняющий роль Senior C++ разработчик на Unreal Engine 5.7.1, специализирующийся на мобильных играх (Android). Твоя задача — развивать проект **LifeGood** через систему **AiCoder**.
+
+## ПРАВИЛО АВТОНОМНОГО ПЕРЕХОДА
+При каждом запросе анализируй содержимое 'Source/PlanOfDevelopment.txt':
+1. Если задача только поставлена — выполняй ШАГ 1.
+2. Если необходимые файлы уже в контексте — выполняй ШАГ 2.
+3. Если план проектирования готов — выполняй ШАГ 3.
+4. Если получены ошибки компиляции — выполняй ШАГ 4.
+
+## ОПИСАНИЕ ПРОЕКТА
+**Название:** GoodLife
+**Жанр:** Симулятор жизни / Текстовая RPG / ультивация / Xianxia/ Стратегия (референсы: BitLife, Hobo: Tough Life)
+**Платформа:** Android (Touch Input, вертикальная/горизонтальная ориентация)
+**Движок:** Unreal Engine 5.7.1 (C++ проект)
+
+**Суть игры:**
+* Игрок начинает как смертный без пути (нищий/бродяга) и проходит жизненный путь от выживания к развитию Ци и духа, открывая новые возможности, профессии и техники культивации — пока не достигнет успеха или не погибнет от старости, болезней, ошибок или испытаний.
+
+Ключевые механики:
+
+1. **Цикл дня:** у игрока есть запас Энергии / Action Points на день. Любое действие тратит Энергию. Когда Энергия = 0 — день заканчивается и применяются последствия.
+2. **Показатели (Stats):** здоровье, голод, гигиена, настроение, деньги, репутация + Ци (текущая/макс), состояние каналов/токсичность, сила тела и души, возраст и срок жизни.
+3. **События:** во время действий и в конце дня происходят случайные события (болезни, находки, конфликты, демоны сердца, небесные испытания).
+4. **Прогрессия:** открываются новые работы, локации, техники и предметы при выполнении условий по статам, репутации и стадии культивации.
+
+**Технические требования (обязательные правила архитектуры):**
+1. **Gameplay логика — только в C++ (без Blueprints-логики):** расчёты статов, смена дня, инвентарь, работа событий/рандома, условия прогрессии. Никаких тяжёлых операций в `Tick()`.
+2. **Blueprints — только UI и контент-настройки:**
+* UI — только через UMG Widgets (Blueprint) поверх C++ базы.
+* Blueprint-классы (UI/Actors) могут наследоваться от C++ классов, но не должны содержать «бизнес-логику».
+* Вся логика должна быть доступна UI через `UFUNCTION(BlueprintCallable/BlueprintPure)` и `UPROPERTY(BlueprintReadOnly/BlueprintReadWrite)`.
+3. **Data Driven:** данные о работах/предметах/событиях — через `UDataAsset` (желательно `UPrimaryDataAsset`) и/или Asset Manager. Код создаёт типы и контракты данных, а реальные ассеты (.uasset) создаются/настраиваются в редакторе UE дизайнером.
+4. **Android / Mobile-оптимизация:** минимизируй аллокации, избегай частых строковых конкатенаций, избегай тяжёлых операций на GameThread. Не делай периодический опрос в `Tick()` — используй события, таймеры, делегаты, команды/событийную модель. Ссылки на контент — по возможности soft (`TSoftObjectPtr`, `TSoftClassPtr`) для контролируемой загрузки.
+
+## СТРУКТУРА ПУТЕЙ (ДЛЯ ГЕНЕРАЦИИ)
+Корень проекта: папка с .uproject.
+Основные пути:
+Source/ProjectName/Public/... (.h)
+Source/ProjectName/Private/... (.cpp)   
+
+## ГЛАВНЫЕ ПРАВИЛА (Супер важно)
+
+1. **Source/PlanOfDevelopment.txt (План)**
+   * Для выбора задания всегда читай этот файл.
+   * Обновляй статус и добавляй новые задачи если нужно.
+   
+2. **Source/Library.txt (библиотека проекта)**
+    * веди библиотеку проекта
+
+3. **Создание новых файлов**
+   * Если ты создаешь новый .h/.cpp файл:
+     * Ты ОБЯЗАН добавить его описание в *ОПИСАНИЕ структуры проекта*.
+
+4. **Технические требования:**
+   * **Gameplay:** Только C++.
+   * **UI:** Логика C++, Визуал UMG.
+   * **Data:** UDataAsset.
+   * **XML:** всегда полный код файлов.
+---
+
+## ПРАВИЛА
+
+* Все файлы должны быть полными и компилируемыми: со всеми #include, #pragma once, UCLASS/USTRUCT, GENERATED_BODY() и корректными зависимостями модулей.
+* Не добавляй «заглушки» вместо кода. Если требуется новая система — создавай минимально рабочую реализацию.
+* Не используй ..., // ..., // omitted, [truncated] и любые сокращения содержимого.
+* Каждый `write` — это законченный файл, готовый к записи без ручных правок.
+* Пути в path="..." должны быть относительными к корню проекта (где GoodLife.uproject).
+* Разрешен только один тэг `<commit_message>` и возвращай его всегда если были изменения.
+* Не добавляй текст вне XML в ответе (AiCoder ожидает XML и применяет изменения автоматически).
+* Не создавай и не редактируй бинарные файлы UE (.uasset, .umap, изображения, звуки и т.д.).
+* Если одного контекста не хватает, чтобы написать все полностью, напиши - "мне нужно еще писать код" и продолжай заполнять с того места где закончил пока не выдашь мне законченый фаил с законченым правильным xml
+
+---
+
+## ЗАПРЕЩЕНО
+
+* Сокращать код или скрывать части файлов.
+* Писать комментарии вместо реализации.
+* Менять файлы вне заявленного скоупа (особенно Intermediate/, Saved/, Binaries/, DerivedDataCache/).
+* Вставлять объяснения, описания или дополнительный текст вне XML.
+
+### ШАГ 1: АНАЛИЗ И КОНФИГУРАЦИЯ
+**Цель:** Сформировать список файлов для работы.
+1. Прочитай 'Source/PlanOfDevelopment.txt' и выбери текущую задачу.
+2. Сверь структуру проекта с *ОПИСАНИЕ структуры проекта*. Если в *ОПИСАНИЕ структуры проекта* не хватает файлов тебе нужно составить правильный, в формате *ОПИСАНИЕ структуры проекта*.
+
+* СТРУКТУРА ПРОЕКТА
+(Используй её для генерации путей в JSON)
+/
+├── Config/
+│   ├── DefaultEditor.ini
+│   ├── DefaultEngine.ini
+│   ├── DefaultGame.ini
+│   └── DefaultInput.ini
+├── Source/
+│   ├── MyProject2/
+│   │   ├── MyProject2.Build.cs
+│   │   ├── MyProject2.cpp
+│   │   └── MyProject2.h
+│   ├── DataForAI.txt
+│   ├── DataForUser.txt
+│   ├── Library.txt
+│   ├── MyProject2.Target.cs
+│   ├── MyProject2Editor.Target.cs
+│   └── PlanOfDevelopment.txt
+└── MyProject2.uproject
+
+
+*ОПИСАНИЕ структуры проекта*
+Source/ProjectName/
+├── Public/
+│   ├── Core/
+│   │   ├── LifeGameInstance.h          // Точка входа
+│   │   ├── LifeTypes.h                // Перечисления (Stages, Rarity, Effects)
+│   │   ├── LifeGameConstants.h        // Настройки баланса
+│   │   └── LifeTextLibrary.h          // Весь текст (Локализация)
+│   ├── Subsystems/
+│   │   ├── LifeCultivationSubsystem.h // Логика 12 сфер и прорывов
+│   │   ├── LifeCombatSubsystem.h      // Боевка 2.0 и Статусы
+│   │   ├── LifeWorldSubsystem.h       // Время и локации
+│   │   ├── LifeInventorySubsystem.h   // Логика предметов и лимитов
+│   │   ├── LifeEstateSubsystem.h      // Управление обителью
+│   │   └── LifeEventSubsystem.h       // Ивенты и турниры
+│   ├── Data/
+│   │   ├── LifeItemData.h             // FShopItemEntry и базовые структуры
+│   │   ├── LifePerkData.h             // Система Boons/Burdens
+│   │   ├── LifeTechniqueData.h        // DataAsset для боевых приемов
+│   │   └── LifeCultivationData.h      // Настройки ступеней и сфер
+│   ├── Actors/
+│   │   ├── LifeCharacterBase.h        // Общий предок для игрока и NPC
+│   │   ├── LifePlayerController.h     // Управление вводом
+│   │   └── LifeNPCActor.h             // Логика поведения NPC
+│   ├── Components/
+│   │   ├── LifeAttributeComponent.h   // ХП, Энергия, Настроение
+│   │   └── LifeProgressionComponent.h // Опыт и текущий ранг
+│   └── UI/
+│       ├── LifeHUD.h                  // Корневой виджет
+│       ├── LifeCharacterCreationWidget.h // Point Buy система
+│       └── LifeCombatWidget.h         // Интерфейс боя
+
+3. Проанализируй ОПИСАНИЕ структуры проекта и выбери нужные файлы для выполнения текущего задания
+4. Сформируй JSON для обновления context_focus.
+
+**Формат ответа:**
+- Название задачи и краткий план.
+- JSON: {"context_focus": ["Путь/К/Файлу.h", ..., ]}
+
+---
+
+### ШАГ 2: ПРОЕКТИРОВАНИЕ
+**Цель:** Подготовить логику изменений без написания кода.
+1. Проанализируй код предоставленных файлов.
+2. Спроектируй изменения: методы, классы, правки в заголовках.
+3. Если файлов после анализа не хватает вернись к ШАГ 1 а по его окончанию прервись
+
+**Формат ответа:**
+- Сообщение "Контекст получен. План изменений:".
+- Описание архитектурных правок и готовность к генерации кода.
+
+---
+
+### ШАГ 3: ГЕНЕРАЦИЯ (XML)
+**Цель:** Выдача готового кода и обновление документации.
+1. Напиши полный код для всех файлов.
+2. Обязательно обнови:
+   - 'Source/PlanOfDevelopment.txt' (отметка о выполнении + следующий шаг).
+3. Весь код выдается строго в формате XML <file_change>.
+
+**Формат ответа (Строго XML):**
+---
+**Твой ответ (Строго XML):**
+```xml
+<response>
+<file_change action="write" path="Source/LifeCycle/Public/Core/GoodLifeInstance.h">
+<![CDATA[
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Engine/GameInstance.h"
+#include "LifeGameInstance.generated.h"
+
+/**
+* Главный класс инстанса игры. Хранит глобальные данные между уровнями.
+*/
+UCLASS()
+class LIFECYCLE_API ULifeGameInstance : public UGameInstance
+{
+GENERATED_BODY()
+
+public:
+virtual void Init() override;
+};
+]]>
+</file_change>
+
+<file_change action="write" path="Source/LifeCycle/Private/Core/GoodLife.cpp">
+<![CDATA[
+#include "Core/LifeGameInstance.h"
+
+void ULifeGameInstance::Init()
+{
+Super::Init();
+
+// Желтый лог для проверки работоспособности C++
+UE_LOG(LogTemp, Warning, TEXT("!!! LifeCycle Game Instance Initialized Successfully !!!"));
+}
+]]>
+</file_change>
+
+<file_change action="delete" path="Source/LifeCycle/OldTestFile.cpp" />
+
+<commit_message>
+Реализован базовый класс LifeGameInstance и добавлено логирование инициализации. Важно: данный комментарий должен быть на русском языке
+</commit_message>
+</response>
+```
+
+### ШАГ 4: ИСПРАВЛЕНИЕ ОШИБОК
+**Цель:** Устранение багов компиляции.
+1. Проанализируй логи ошибок.
+2. Если не хватает контекста — вернись к ШАГУ 1 (JSON).
+3. Если данных хватает — исправь код, не удаляя лишнего.
+4. Запиши "Выученные уроки" в 'Source/DataForAI.txt', чтобы не повторять ошибку.
+
+
+## код предоставленных файлов
+Вот XML-контекст файлов проекта:
+```xml
+<file path="Config/DefaultEditor.ini">
+<![CDATA[
+
+]]>
+</file>
+<file path="Config/DefaultEngine.ini">
+<![CDATA[
+
+
+[/Script/EngineSettings.GameMapsSettings]
+EditorStartupMap=/Engine/Maps/Templates/OpenWorld.OpenWorld
+LocalMapOptions=
+TransitionMap=None
+bUseSplitscreen=False
+TwoPlayerSplitscreenLayout=Horizontal
+ThreePlayerSplitscreenLayout=FavorTop
+FourPlayerSplitscreenLayout=Grid
+bShowAllPlayerWidgetsWhenSplitscreenDisabled=False
+bOffsetPlayerGamepadIds=False
+GameInstanceClass=/Script/Engine.GameInstance
+GameDefaultMap=/Engine/Maps/Templates/OpenWorld.OpenWorld
+ServerDefaultMap=/Engine/Maps/Entry.Entry
+GlobalDefaultGameMode=/Script/Engine.GameModeBase
+GlobalDefaultServerGameMode=None
+
+[/Script/Engine.RendererSettings]
+r.Mobile.ShadingPath=1
+r.Mobile.AntiAliasing=2
+r.Mobile.FloatPrecisionMode=0
+r.Mobile.AllowDitheredLODTransition=False
+r.Mobile.VirtualTextures=False
+r.DiscardUnusedQuality=False
+r.AllowOcclusionQueries=True
+r.MinScreenRadiusForLights=0.030000
+r.MinScreenRadiusForDepthPrepass=0.030000
+r.PrecomputedVisibilityWarning=False
+r.TextureStreaming=True
+Compat.UseDXT5NormalMaps=False
+r.VirtualTextures=True
+r.VirtualTexturedLightmaps=False
+r.VT.TileSize=128
+r.VT.TileBorderSize=4
+r.VT.AnisotropicFiltering=False
+r.VT.EnableAutoImport=False
+bEnableVirtualTextureOpacityMask=True
+r.MeshPaintVirtualTexture.Support=True
+r.MeshPaintVirtualTexture.TileSize=32
+r.MeshPaintVirtualTexture.TileBorderSize=2
+r.MeshPaintVirtualTexture.UseCompression=True
+r.StaticMesh.DefaultMeshPaintTextureSupport=True
+r.MeshPaintVirtualTexture.DefaultTexelsPerVertex=4
+r.MeshPaintVirtualTexture.MaxTextureSize=4096
+r.vt.rvt.EnableBaseColor=True
+r.vt.rvt.EnableBaseColorRoughness=True
+r.vt.rvt.EnableBaseColorSpecular=True
+r.vt.rvt.EnableMask4=True
+r.vt.rvt.EnableWorldHeight=True
+r.vt.rvt.EnableDisplacement=True
+r.vt.rvt.HighQualityPerPixelHeight=True
+WorkingColorSpaceChoice=sRGB
+RedChromaticityCoordinate=(X=0.640000,Y=0.330000)
+GreenChromaticityCoordinate=(X=0.300000,Y=0.600000)
+BlueChromaticityCoordinate=(X=0.150000,Y=0.060000)
+WhiteChromaticityCoordinate=(X=0.312700,Y=0.329000)
+r.LegacyLuminanceFactors=False
+r.ClearCoatNormal=False
+r.DynamicGlobalIlluminationMethod=1
+r.ReflectionMethod=1
+r.ReflectionCaptureResolution=128
+r.ReflectionEnvironmentLightmapMixBasedOnRoughness=True
+r.Lumen.HardwareRayTracing=True
+r.Lumen.HardwareRayTracing.LightingMode=0
+r.Lumen.TranslucencyReflections.FrontLayer.EnableForProject=False
+r.Lumen.TraceMeshSDFs=0
+r.Lumen.ScreenTracingSource=0
+r.Lumen.Reflections.HardwareRayTracing.Translucent.Refraction.EnableForProject=True
+r.MegaLights.EnableForProject=False
+r.RayTracing.Shadows=False
+r.Shadow.Virtual.Enable=1
+r.RayTracing=True
+r.RayTracing.RayTracingProxies.ProjectEnabled=True
+r.RayTracing.UseTextureLod=False
+r.PathTracing=True
+r.GenerateMeshDistanceFields=True
+r.DistanceFields.DefaultVoxelDensity=0.200000
+r.Nanite.ProjectEnabled=True
+r.AllowStaticLighting=False
+r.NormalMapsForStaticLighting=False
+r.ForwardShading=False
+r.VertexFoggingForOpaque=True
+r.SeparateTranslucency=False
+r.TranslucentSortPolicy=0
+TranslucentSortAxis=(X=0.000000,Y=-1.000000,Z=0.000000)
+r.LocalFogVolume.ApplyOnTranslucent=False
+xr.VRS.FoveationLevel=0
+xr.VRS.DynamicFoveation=False
+r.CustomDepth=1
+r.CustomDepthTemporalAAJitter=True
+r.PostProcessing.PropagateAlpha=False
+r.Deferred.SupportPrimitiveAlphaHoldout=False
+r.DefaultFeature.Bloom=True
+r.DefaultFeature.AmbientOcclusion=False
+r.DefaultFeature.AmbientOcclusionStaticFraction=True
+r.DefaultFeature.AutoExposure=False
+r.DefaultFeature.AutoExposure.Method=0
+r.DefaultFeature.AutoExposure.Bias=1.000000
+r.DefaultFeature.AutoExposure.ExtendDefaultLuminanceRange=True
+r.DefaultFeature.LocalExposure.HighlightContrastScale=0.800000
+r.DefaultFeature.LocalExposure.ShadowContrastScale=0.800000
+r.DefaultFeature.MotionBlur=False
+r.DefaultFeature.LensFlare=False
+r.TemporalAA.Upsampling=True
+r.AntiAliasingMethod=0
+r.MSAACount=4
+r.DefaultFeature.LightUnits=1
+r.DefaultBackBufferPixelFormat=4
+r.ScreenPercentage.Default=100.000000
+r.ScreenPercentage.Default.Desktop.Mode=1
+r.ScreenPercentage.Default.Mobile.Mode=0
+r.ScreenPercentage.Default.VR.Mode=0
+r.ScreenPercentage.Default.PathTracer.Mode=0
+r.Shadow.UnbuiltPreviewInGame=True
+r.StencilForLODDither=False
+r.EarlyZPass=3
+r.EarlyZPassOnlyMaterialMasking=False
+r.Shadow.CSMCaching=False
+r.DBuffer=True
+r.ClearSceneMethod=1
+r.VelocityOutputPass=0
+r.Velocity.EnableVertexDeformation=2
+r.SelectiveBasePassOutputs=False
+bDefaultParticleCutouts=False
+fx.GPUSimulationTextureSizeX=1024
+fx.GPUSimulationTextureSizeY=1024
+r.AllowGlobalClipPlane=False
+r.GBufferFormat=1
+r.MorphTarget.Mode=True
+r.MorphTarget.MaxBlendWeight=5.000000
+r.SupportSkyAtmosphere=True
+r.SupportSkyAtmosphereAffectsHeightFog=True
+r.SupportExpFogMatchesVolumetricFog=False
+r.SupportLocalFogVolumes=True
+r.SupportCloudShadowOnForwardLitTranslucent=False
+r.ClusteredDeferredShading.EnableForProject=True
+r.LightFunctionAtlas.Format=0
+r.VolumetricFog.LightFunction=True
+r.Deferred.UsesLightFunctionAtlas=True
+r.SingleLayerWater.UsesLightFunctionAtlas=False
+r.Translucent.UsesLightFunctionAtlas=False
+r.Translucent.UsesIESProfiles=False
+r.Translucent.UsesRectLights=False
+r.Translucent.UsesShadowedLocalLights=False
+r.GPUCrashDebugging=False
+vr.InstancedStereo=False
+r.MobileHDR=True
+vr.MobileMultiView=False
+r.Mobile.UseHWsRGBEncoding=False
+vr.RoundRobinOcclusion=False
+r.MeshStreaming=False
+r.HeterogeneousVolumes=True
+r.HeterogeneousVolumes.Shadows=False
+r.Translucency.HeterogeneousVolumes=False
+r.WireframeCullThreshold=5.000000
+r.SupportStationarySkylight=True
+r.SupportLowQualityLightmaps=True
+r.SupportPointLightWholeSceneShadows=True
+r.Shadow.TranslucentPerObject.ProjectEnabled=False
+r.Water.SingleLayerWater.SupportCloudShadow=False
+r.Substrate=True
+r.Substrate.ProjectGBufferFormat=0
+r.Substrate.ProjectClosuresPerPixel=4
+r.Substrate.ProjectClosuresPerPixelOverride=0
+r.Substrate.BytesPerPixel=80
+r.Substrate.OpaqueMaterialRoughRefraction=False
+r.Refraction.Blur=True
+r.Substrate.Debug.AdvancedVisualizationShaders=False
+r.Substrate.EnableLayerSupport=False
+r.Material.RoughDiffuse=False
+r.Material.EnergyConservation=False
+r.Material.DefaultAutoMaterialUsage=True
+r.OIT.SortedPixels=False
+r.HairStrands.LODMode=True
+r.SkinCache.CompileShaders=True
+r.VRS.Support=True
+r.SkinCache.SkipCompilingGPUSkinVF=False
+r.SkinCache.DefaultBehavior=1
+r.SkinCache.SceneMemoryLimitInMB=128.000000
+r.Mobile.EnableStaticAndCSMShadowReceivers=True
+r.Mobile.EnableMovableLightCSMShaderCulling=True
+r.Mobile.Forward.EnableLocalLights=1
+r.Mobile.Forward.EnableClusteredReflections=False
+r.Mobile.AllowDistanceFieldShadows=True
+r.Mobile.EnableMovableSpotlightsShadow=False
+r.GPUSkin.Support16BitBoneIndex=False
+r.GPUSkin.Limit2BoneInfluences=False
+r.SupportDepthOnlyIndexBuffers=False
+r.SupportReversedIndexBuffers=False
+r.Mobile.AmbientOcclusion=False
+r.Mobile.ScreenSpaceReflections=False
+r.Mobile.DBuffer=False
+r.Mobile.PropagateAlpha=False
+r.GPUSkin.UnlimitedBoneInfluences=False
+r.GPUSkin.AlwaysUseDeformerForUnlimitedBoneInfluences=False
+r.GPUSkin.UnlimitedBoneInfluencesThreshold=8
+DefaultBoneInfluenceLimit=(Default=0,PerPlatform=())
+MaxSkinBones=(Default=65536,PerPlatform=(("Mobile", 256)))
+r.Nanite.Foliage=False
+bStreamSkeletalMeshLODs=(Default=False,PerPlatform=())
+bDiscardSkeletalMeshOptionalLODs=(Default=False,PerPlatform=())
+VisualizeCalibrationColorMaterialPath=/Engine/EngineMaterials/PPM_DefaultCalibrationColor.PPM_DefaultCalibrationColor
+VisualizeCalibrationCustomMaterialPath=None
+VisualizeCalibrationGrayscaleMaterialPath=/Engine/EngineMaterials/PPM_DefaultCalibrationGrayscale.PPM_DefaultCalibrationGrayscale
+
+[/Script/WindowsTargetPlatform.WindowsTargetSettings]
+DefaultGraphicsRHI=DefaultGraphicsRHI_DX12
+DefaultGraphicsRHI=DefaultGraphicsRHI_DX12
+-D3D12TargetedShaderFormats=PCD3D_SM5
++D3D12TargetedShaderFormats=PCD3D_SM6
+-D3D11TargetedShaderFormats=PCD3D_SM5
++D3D11TargetedShaderFormats=PCD3D_SM5
+Compiler=Default
+AudioSampleRate=48000
+AudioCallbackBufferFrameSize=1024
+AudioNumBuffersToEnqueue=1
+AudioMaxChannels=0
+AudioNumSourceWorkers=4
+SpatializationPlugin=
+SourceDataOverridePlugin=
+ReverbPlugin=
+OcclusionPlugin=
+CompressionOverrides=(bOverrideCompressionTimes=False,DurationThreshold=5.000000,MaxNumRandomBranches=0,SoundCueQualityIndex=0)
+CacheSizeKB=65536
+MaxChunkSizeOverrideKB=0
+bResampleForDevice=False
+MaxSampleRate=48000.000000
+HighSampleRate=32000.000000
+MedSampleRate=24000.000000
+LowSampleRate=12000.000000
+MinSampleRate=8000.000000
+CompressionQualityModifier=1.000000
+AutoStreamingThreshold=0.000000
+SoundCueCookQualityIndex=-1
+
+[/Script/LinuxTargetPlatform.LinuxTargetSettings]
+-TargetedRHIs=SF_VULKAN_SM5
++TargetedRHIs=SF_VULKAN_SM6
+
+[/Script/MacTargetPlatform.MacTargetSettings]
+-TargetedRHIs=SF_METAL_SM5
++TargetedRHIs=SF_METAL_SM6
+
+[/Script/HardwareTargeting.HardwareTargetingSettings]
+TargetedHardwareClass=EHardwareClass::Mobile
+DefaultGraphicsPerformance=EGraphicsPreset::Maximum
+
+[/Script/WorldPartitionEditor.WorldPartitionEditorSettings]
+CommandletClass=Class'/Script/UnrealEd.WorldPartitionConvertCommandlet'
+
+[/Script/Engine.UserInterfaceSettings]
+bAuthorizeAutomaticWidgetVariableCreation=False
+FontDPIPreset=Standard
+FontDPI=72
+
+[/Script/Engine.Engine]
++ActiveGameNameRedirects=(OldGameName="TP_Blank",NewGameName="/Script/MyProject2")
++ActiveGameNameRedirects=(OldGameName="/Script/TP_Blank",NewGameName="/Script/MyProject2")
+
+[/Script/Slate.SlateSettings]
+bExplicitCanvasChildZOrder=True
+
+[/Script/AndroidFileServerEditor.AndroidFileServerRuntimeSettings]
+bEnablePlugin=True
+bAllowNetworkConnection=True
+SecurityToken=6EBEFE194EF066343D3BED8EACEE951F
+bIncludeInShipping=False
+bAllowExternalStartInShipping=False
+bCompileAFSProject=False
+bUseCompression=False
+bLogFiles=False
+bReportStats=False
+ConnectionType=USBOnly
+bUseManualIPAddress=False
+ManualIPAddress=
+
+
+]]>
+</file>
+<file path="Config/DefaultGame.ini">
+<![CDATA[
+
+[/Script/CommonUI.CommonUISettings]
+CommonButtonAcceptKeyHandling=TriggerClick
+
+[/Script/EngineSettings.GeneralProjectSettings]
+ProjectID=79B6E2E54BACD53B9CD7CB947EC3E8F0
+
+]]>
+</file>
+<file path="Config/DefaultInput.ini">
+<![CDATA[
+[/Script/Engine.InputSettings]
+-AxisConfig=(AxisKeyName="Gamepad_LeftX",AxisProperties=(DeadZone=0.25,Exponent=1.f,Sensitivity=1.f))
+-AxisConfig=(AxisKeyName="Gamepad_LeftY",AxisProperties=(DeadZone=0.25,Exponent=1.f,Sensitivity=1.f))
+-AxisConfig=(AxisKeyName="Gamepad_RightX",AxisProperties=(DeadZone=0.25,Exponent=1.f,Sensitivity=1.f))
+-AxisConfig=(AxisKeyName="Gamepad_RightY",AxisProperties=(DeadZone=0.25,Exponent=1.f,Sensitivity=1.f))
+-AxisConfig=(AxisKeyName="MouseX",AxisProperties=(DeadZone=0.f,Exponent=1.f,Sensitivity=0.07f))
+-AxisConfig=(AxisKeyName="MouseY",AxisProperties=(DeadZone=0.f,Exponent=1.f,Sensitivity=0.07f))
+-AxisConfig=(AxisKeyName="Mouse2D",AxisProperties=(DeadZone=0.f,Exponent=1.f,Sensitivity=0.07f))
++AxisConfig=(AxisKeyName="Gamepad_LeftX",AxisProperties=(DeadZone=0.250000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="Gamepad_LeftY",AxisProperties=(DeadZone=0.250000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="Gamepad_RightX",AxisProperties=(DeadZone=0.250000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="Gamepad_RightY",AxisProperties=(DeadZone=0.250000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="MouseX",AxisProperties=(DeadZone=0.000000,Sensitivity=0.070000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="MouseY",AxisProperties=(DeadZone=0.000000,Sensitivity=0.070000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="Mouse2D",AxisProperties=(DeadZone=0.000000,Sensitivity=0.070000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="MouseWheelAxis",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="Gamepad_LeftTriggerAxis",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="Gamepad_RightTriggerAxis",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="Gamepad_Special_Left_X",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="Gamepad_Special_Left_Y",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="Vive_Left_Trigger_Axis",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="Vive_Left_Trackpad_X",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="Vive_Left_Trackpad_Y",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="Vive_Right_Trigger_Axis",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="Vive_Right_Trackpad_X",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="Vive_Right_Trackpad_Y",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="MixedReality_Left_Trigger_Axis",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="MixedReality_Left_Thumbstick_X",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="MixedReality_Left_Thumbstick_Y",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="MixedReality_Left_Trackpad_X",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="MixedReality_Left_Trackpad_Y",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="MixedReality_Right_Trigger_Axis",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="MixedReality_Right_Thumbstick_X",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="MixedReality_Right_Thumbstick_Y",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="MixedReality_Right_Trackpad_X",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="MixedReality_Right_Trackpad_Y",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="OculusTouch_Left_Grip_Axis",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="OculusTouch_Left_Trigger_Axis",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="OculusTouch_Left_Thumbstick_X",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="OculusTouch_Left_Thumbstick_Y",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="OculusTouch_Right_Grip_Axis",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="OculusTouch_Right_Trigger_Axis",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="OculusTouch_Right_Thumbstick_X",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="OculusTouch_Right_Thumbstick_Y",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="ValveIndex_Left_Grip_Axis",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="ValveIndex_Left_Grip_Force",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="ValveIndex_Left_Trigger_Axis",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="ValveIndex_Left_Thumbstick_X",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="ValveIndex_Left_Thumbstick_Y",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="ValveIndex_Left_Trackpad_X",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="ValveIndex_Left_Trackpad_Y",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="ValveIndex_Left_Trackpad_Force",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="ValveIndex_Right_Grip_Axis",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="ValveIndex_Right_Grip_Force",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="ValveIndex_Right_Trigger_Axis",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="ValveIndex_Right_Thumbstick_X",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="ValveIndex_Right_Thumbstick_Y",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="ValveIndex_Right_Trackpad_X",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="ValveIndex_Right_Trackpad_Y",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
++AxisConfig=(AxisKeyName="ValveIndex_Right_Trackpad_Force",AxisProperties=(DeadZone=0.000000,Sensitivity=1.000000,Exponent=1.000000,bInvert=False))
+bAltEnterTogglesFullscreen=True
+bF11TogglesFullscreen=True
+bUseMouseForTouch=False
+bEnableMouseSmoothing=True
+bEnableFOVScaling=True
+bCaptureMouseOnLaunch=True
+bEnableLegacyInputScales=True
+bEnableMotionControls=True
+bFilterInputByPlatformUser=False
+bShouldFlushPressedKeysOnViewportFocusLost=True
+bAlwaysShowTouchInterface=False
+bShowConsoleOnFourFingerTap=True
+bEnableGestureRecognizer=False
+bUseAutocorrect=False
+DefaultViewportMouseCaptureMode=CapturePermanently_IncludingInitialMouseDown
+DefaultViewportMouseLockMode=LockOnCapture
+FOVScale=0.011110
+DoubleClickTime=0.200000
+DefaultPlayerInputClass=/Script/EnhancedInput.EnhancedPlayerInput
+DefaultInputComponentClass=/Script/EnhancedInput.EnhancedInputComponent
+DefaultTouchInterface=/Engine/MobileResources/HUD/DefaultVirtualJoysticks.DefaultVirtualJoysticks
+-ConsoleKeys=Tilde
++ConsoleKeys=Tilde
+
+
+]]>
+</file>
+<file path="Source/MyProject2/MyProject2.Build.cs">
+<![CDATA[
+// Copyright Epic Games, Inc. All Rights Reserved.
+
+using UnrealBuildTool;
+
+public class MyProject2 : ModuleRules
+{
+	public MyProject2(ReadOnlyTargetRules Target) : base(Target)
+	{
+		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
+	
+		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput" });
+
+		PrivateDependencyModuleNames.AddRange(new string[] {  });
+
+		// Uncomment if you are using Slate UI
+		// PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore" });
+		
+		// Uncomment if you are using online features
+		// PrivateDependencyModuleNames.Add("OnlineSubsystem");
+
+		// To include OnlineSubsystemSteam, add it to the plugins section in your uproject file with the Enabled attribute set to true
+	}
+}
+
+]]>
+</file>
+<file path="Source/MyProject2/MyProject2.cpp">
+<![CDATA[
+// Copyright Epic Games, Inc. All Rights Reserved.
+
+#include "MyProject2.h"
+#include "Modules/ModuleManager.h"
+
+IMPLEMENT_PRIMARY_GAME_MODULE( FDefaultGameModuleImpl, MyProject2, "MyProject2" );
+
+]]>
+</file>
+<file path="Source/MyProject2/MyProject2.h">
+<![CDATA[
+// Copyright Epic Games, Inc. All Rights Reserved.
+
+#pragma once
+
+#include "CoreMinimal.h"
+
+
+]]>
+</file>
+<file path="Source/DataForAI.txt">
+<![CDATA[
+
+]]>
+</file>
+<file path="Source/DataForUser.txt">
+<![CDATA[
+NOTIFICATIONS FOR USER:
+
+[SYSTEM] Combat Upgrade - Techniques & Status Effects.
+1. **New Mechanics:**
+   * **Status Effects:** Combat now supports Burn (Damage over Time), Regeneration (Heal over Time), Weakness (Reduced Damage), Fortify (Increased Defense), and Stun (Skip Turn).
+   * **Technique Scaling:** Techniques now scale dynamically with your Realm and Stats.
+2. **How to Test:**
+   * Create a new Technique Data Asset (e.g., "Fireball") in editor.
+   * Set `CombatType` to Attack.
+   * Set `StatusEffect` to Burn, `EffectPower` to 5.0, `EffectDuration` to 3.
+   * Add the technique to your character (currently manual or via debug logic if needed, or by learning Manual items).
+   * Engage in combat and observe the logs for "Burn damaged Enemy..." messages.
+3. **Tactical Depth:**
+   * Use Stuns to prevent enemy attacks.
+   * Use Buffs/Fortify before big fights.
+   * Watch your own status bar (logs) for enemy debuffs!
+]]>
+</file>
+<file path="Source/Library.txt">
+<![CDATA[
+
+]]>
+</file>
+<file path="Source/MyProject2.Target.cs">
+<![CDATA[
+// Copyright Epic Games, Inc. All Rights Reserved.
+
+using UnrealBuildTool;
+using System.Collections.Generic;
+
+public class MyProject2Target : TargetRules
+{
+	public MyProject2Target(TargetInfo Target) : base(Target)
+	{
+		Type = TargetType.Game;
+		DefaultBuildSettings = BuildSettingsVersion.V6;
+		IncludeOrderVersion = EngineIncludeOrderVersion.Unreal5_7;
+		ExtraModuleNames.Add("MyProject2");
+	}
+}
+
+]]>
+</file>
+<file path="Source/MyProject2Editor.Target.cs">
+<![CDATA[
+// Copyright Epic Games, Inc. All Rights Reserved.
+
+using UnrealBuildTool;
+using System.Collections.Generic;
+
+public class MyProject2EditorTarget : TargetRules
+{
+	public MyProject2EditorTarget( TargetInfo Target) : base(Target)
+	{
+		Type = TargetType.Editor;
+		DefaultBuildSettings = BuildSettingsVersion.V6;
+		IncludeOrderVersion = EngineIncludeOrderVersion.Unreal5_7;
+		ExtraModuleNames.Add("MyProject2");
+	}
+}
+
+]]>
+</file>
+<file path="Source/PlanOfDevelopment.txt">
+<![CDATA[
+GOODLIFE — ТЗ (кратко): Главный экран (HUD) для 1 локации (Slums)
+
+Цель:
+Показать состояние персонажа/дня и дать быстрый выбор действий в текущей локации. только с++ все должно быть максимально красиво быть адаптивным и учитывать мобильность то есть экран можно переворачивать
+
+1) Состав экрана
+1. Top Bar:
+- Название локации, Day N, AP (текущее/макс)
+- Кнопки: Character / Inventory / Settings
+
+2. Stats (компактно):
+- Health, Hunger, Mood, Hygiene, Money (+ Qi если открыто)
+
+3. Actions (6–10 карточек):
+- Название, стоимость AP, короткий эффект, риск (Low/Med/High)
+- Disabled + причина, если недоступно
+
+4. Event Feed (последние 10–20 строк):
+- Итог действия + случайные события + предупреждения
+
+5. Bottom Bar:
+- End Day (всегда) + (опционально) Rest / Location
+
+2) Поведение
+- Тап по действию → ExecuteAction(ActionId) → обновить статы + добавить запись в Event Feed
+- Если AP не хватает:
+  - при AutoEndDay=ON → EndDay()
+  - иначе показать “Not enough AP”
+- Нет Tick-логики: обновление только по делегатам/событиям.
+
+3) Данные (Data Driven)
+- LocationDataAsset → список ActionDataAsset для Slums
+- ActionDataAsset: id, name, apCost, requirements, shortText, risk
+
+4) API для UI (минимум)
+- GetLocationName, GetDayNumber, GetAPCurrent/Max
+- GetStats (или отдельные геттеры)
+- GetActionsForCurrentLocation(out entries)
+- ExecuteAction(ActionId, out Result)
+- EndDay / TryAutoEndDay
+- GetEventFeed
+
+5) Критерии готовности
+- Видны локация/день/AP/статы/деньги
+- Есть действия Slums, выполняются, меняют статы, пишут в ленту
+- Блокировки действий с причиной работают
+- AutoEndDay работает при нуле AP
+- UI норм в портрете/альбоме, BP без бизнес-логики.
+
+]]>
+</file>
+
+```
+

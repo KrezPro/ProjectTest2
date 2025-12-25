@@ -1,0 +1,36 @@
+{
+  "project_name": "myproject",
+  "ignore_patterns": [
+    "**",
+    "!**/",
+    ".idea",
+    ".vs",
+    "Binaries",
+    "Intermediate",
+    "Content",
+    "Saved",
+    "DerivedDataCache",
+    "Build",
+    "!Source/*.txt",
+    "!Source/**/*.txt",
+    "!*.txt",
+    "!**/*.cpp",
+    "!**/*.h",
+    "!**/*.Build.cs",
+    "!**/*.Target.cs",
+    "!**/*.uproject",
+    "!**/*.uplugin",
+    "!**/*.ini",
+    "!**/*.txt",
+    "!**/*.usf",
+    "!**/*.ush",
+    ".git",
+    ".aicoder"
+  ],
+  "context_focus": [
+    "**/*.txt",
+    "Source",
+    "Config"
+  ],
+  "max_file_size_kb": 100
+}
